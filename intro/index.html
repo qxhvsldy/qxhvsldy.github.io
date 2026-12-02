@@ -26,6 +26,10 @@ html,body{height:100%;background:#000;overflow:hidden}
 #skip.show{opacity:1;transform:translateY(0)}
 #skip:hover{border-color:rgba(0,223,160,.7);color:#7CFFD8}
 #skip svg{width:12px;height:12px;fill:currentColor}
+/* 末秒渐黑：影片最后一秒画面缓缓沉入黑场（不遮 skip 按钮） */
+#endfade{position:fixed;inset:0;z-index:150;background:#000;opacity:0;pointer-events:none}
+#endfade.on{animation:endFade 1s linear forwards}
+@keyframes endFade{from{opacity:0}to{opacity:1}}
 </style>
 </head>
 <body>
@@ -34,7 +38,8 @@ html,body{height:100%;background:#000;overflow:hidden}
   <canvas id="ui" width="1920" height="1080"></canvas>
   <audio id="soundtrack" src="assets/soundtrack.mp3" data-start="0" data-duration="20" data-track-index="2" data-volume="1" preload="auto"></audio>
 </div>
-<button id="skip" onclick="if(window.__introRuntime)window.__introRuntime.stop();parent.postMessage({type:'intro:skip'},'*')">跳过 SKIP
+<div id="endfade"></div>
+<button id="skip" onclick="if(window.__introRuntime){window.__introRuntime.stop();window.__introRuntime.clearFade();}parent.postMessage({type:'intro:skip'},'*')">跳过 SKIP
   <svg viewBox="0 0 16 16"><path d="M3 2l7 6-7 6V2zm9 0h2v12h-2V2z"/></svg>
 </button>
 
@@ -658,9 +663,6 @@ const tl = gsap.timeline({ paused: true });
 const clock = { t: 0 };
 tl.to(clock, { t: CFG.duration, duration: CFG.duration, ease: 'none' }, 0);
 tl.eventCallback('onUpdate', () => render(tl.time()));
-tl.eventCallback('onComplete', () => {
-  try { parent.postMessage({ type: 'intro:done' }, '*'); } catch (e) {}
-});
 window.__timelines = { main: tl };
 render(0);
 // SIGNAL is sampled from the display font, so resample it once the font is in.
@@ -670,6 +672,7 @@ Promise.all(['900 100px UB', '600 20px JBM'].map(f => document.fonts.load(f))).t
 /* ---------- intro runtime: viewport-fit, autoplay, audio unlock, skip ---------- */
 window.__introRuntime = (function () {
   var main = document.getElementById('main');
+  var endfade = document.getElementById('endfade');
   function fit() {
     var w = innerWidth, h = innerHeight;
     var s = Math.min(w / 1920, h / 878);
@@ -694,11 +697,34 @@ window.__introRuntime = (function () {
   addEventListener('keydown', start, { once: true });
   setTimeout(function () { start(); }, 800);
 
+  /* 末秒渐黑：19s 时启动 1s 黑场（skip 时撤掉） */
+  var fadeTimer = setTimeout(function () {
+    endfade.classList.add('on');
+  }, (CFG.duration - 1) * 1000);
+  function clearFade() {
+    clearTimeout(fadeTimer);
+    endfade.classList.remove('on');
+  }
+
   function stop() { tl.pause(); audio.pause(); }
   // skip button: fade in after 1.2s
   var skipBtn = document.getElementById('skip');
   setTimeout(function () { skipBtn.classList.add('show'); }, 1200);
-  return { start: start, stop: stop, tl: tl };
+  return { start: start, stop: stop, tl: tl, clearFade: clearFade };
+})();
+/* onComplete：黑场停留 0.8s 再通知父页开始光束转场（影片完整播完每一帧） */
+(function () {
+  var t = 0;
+  (function poll() {
+    if (t >= CFG.duration) {
+      setTimeout(function () {
+        try { parent.postMessage({ type: 'intro:done' }, '*'); } catch (e) {}
+      }, 800);
+      return;
+    }
+    t = (window.__timelines && __timelines.main && __timelines.main.time()) || 0;
+    requestAnimationFrame(poll);
+  })();
 })();
 </script>
 <script>

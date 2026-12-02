@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <script>
-/* 版本哨兵 v53：本行只存在于新版。若 URL 未带本版参数 → 跳转到带参数的新 URL，绕开一切旧缓存 */
+/* 版本哨兵 v54：本行只存在于新版。若 URL 未带本版参数 → 跳转到带参数的新 URL，绕开一切旧缓存 */
 (function(){
-  var V='53';
+  var V='54';
   var q=location.search||'';
   if(q.indexOf('sv='+V)<0){
     location.replace(location.pathname+(q?q+'&':'?')+'sv='+V);
@@ -425,8 +425,9 @@ body.intro-lock{overflow:hidden}
 <body>
 
 <!-- ================= 开场影片层（20s 未来已来 → 光束转场进极光首页） ================= -->
+<!-- iframe 懒加载：src 由脚本按需注入（回访/刷新不加载影片资源，省 1.3MB + GPU） -->
 <div id="introLayer" aria-label="开场影片">
-  <iframe id="introFrame" src="intro/index.html" title="开场影片 · The Future Is Already Here" allow="autoplay" tabindex="-1"></iframe>
+  <iframe id="introFrame" title="开场影片 · The Future Is Already Here" allow="autoplay" tabindex="-1"></iframe>
   <div id="beam"></div>
   <div id="beamGlow"></div>
   <div id="introLogo">YANCY&nbsp;TAN<span style="color:#00E5C7">*</span></div>
@@ -1049,10 +1050,12 @@ function goSec(sel){ var el=document.querySelector(sel); if(el) el.scrollIntoVie
   var seen=false;
   try{ seen=sessionStorage.getItem('introSeen')==='1'; }catch(e){}
   var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(seen||reduced){ endIntro(true); return; }
 
-  document.body.classList.add('intro-lock');
-
+  function armIntro(){
+    /* 首访：此时才注入 iframe src，真正加载影片资源 */
+    document.body.classList.add('intro-lock');
+    frame.src='intro/index.html';
+  }
   function endIntro(quick){
     try{ sessionStorage.setItem('introSeen','1'); }catch(e){}
     /* 先停掉开场片音乐（影片自己的 audio），防止和主页 BGM 叠音 */
@@ -1082,6 +1085,16 @@ function goSec(sel){ var el=document.querySelector(sel); if(el) el.scrollIntoVie
       bgmStart(); /* 转场完成，主页 BGM 淡入 */
     },2600);
   }
+
+  /* 分流：回访/减弱动效 → 零成本直接放行（iframe 从不加载，省 1.3MB+GPU）；首访 → 播影片 */
+  if(seen||reduced){
+    layer.classList.add('off');
+    replayHeroAnims();
+    /* BGM 脚本在页面更底部，此刻可能尚未定义 __introFinished —— 延迟一拍再调 */
+    setTimeout(function(){ if(window.__introFinished) window.__introFinished(); },0);
+    return;
+  }
+  armIntro();
 
   /* 影片结束 / 用户跳过 */
   var settled=false;

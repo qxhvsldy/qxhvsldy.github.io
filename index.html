@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <script>
-/* 版本哨兵 v51：本行只存在于新版。若 URL 未带本版参数 → 跳转到带参数的新 URL，绕开一切旧缓存 */
+/* 版本哨兵 v52：本行只存在于新版。若 URL 未带本版参数 → 跳转到带参数的新 URL，绕开一切旧缓存 */
 (function(){
-  var V='51';
+  var V='52';
   var q=location.search||'';
   if(q.indexOf('sv='+V)<0){
     location.replace(location.pathname+(q?q+'&':'?')+'sv='+V);
@@ -1055,10 +1055,17 @@ function goSec(sel){ var el=document.querySelector(sel); if(el) el.scrollIntoVie
 
   function endIntro(quick){
     try{ sessionStorage.setItem('introSeen','1'); }catch(e){}
+    /* 先停掉开场片音乐（影片自己的 audio），防止和主页 BGM 叠音 */
+    try{
+      var ia=frame.contentDocument && frame.contentDocument.getElementById('soundtrack');
+      if(ia && !ia.paused){ ia.pause(); }
+    }catch(e){}
+    var bgmStart=function(){ if(window.__introFinished) window.__introFinished(); };
     if(quick){
       layer.classList.add('off');
       document.body.classList.remove('intro-lock');
       replayHeroAnims();
+      bgmStart();
       return;
     }
     /* 光束渐变转场：横扫光束 + 光晕扩散 → 褪去 → 重播 hero 入场动画 */
@@ -1072,6 +1079,7 @@ function goSec(sel){ var el=document.querySelector(sel); if(el) el.scrollIntoVie
       layer.classList.add('off');
       document.body.classList.remove('intro-lock');
       frame.src='about:blank'; /* 影片已结束，释放渲染 */
+      bgmStart(); /* 转场完成，主页 BGM 淡入 */
     },1900);
   }
 
@@ -1575,6 +1583,14 @@ function initLab(){
   var btn=document.getElementById('bgm-btn');
   var started=false;
 
+  /* 开场影片期间不启动主页 BGM（避免和开场片音乐同时播放）。
+     introLayer 存在且未结束 = 影片在播；结束后由 endIntro 调 introFinished() */
+  var introLayer=document.getElementById('introLayer');
+  function introPlaying(){
+    return introLayer && !introLayer.classList.contains('off');
+  }
+  window.__introFinished = function(){};
+
   function fadeTo(v){
     var t=Date.now(),from=bgm.volume,dur=1200;
     function step(){
@@ -1586,6 +1602,7 @@ function initLab(){
   }
 
   function tryAuto(){
+    if(introPlaying()) return; /* 影片在播，先不响 */
     bgm.volume=0;
     var p=bgm.play();
     if(p&&p.then){
@@ -1630,6 +1647,7 @@ function initLab(){
   function onFirst(){
     if(!first)return;
     first=false;
+    if(introPlaying())return; /* 影片在播，等它结束 */
     resume();
     window.removeEventListener('click',onFirst);
     window.removeEventListener('touchstart',onFirst);
@@ -1638,6 +1656,12 @@ function initLab(){
   window.addEventListener('click',onFirst);
   window.addEventListener('touchstart',onFirst);
   window.addEventListener('keydown',onFirst);
+
+  /* 开场影片结束后：尝试淡入主页 BGM */
+  window.__introFinished = function(){
+    introLayer=null;
+    tryAuto();
+  };
 
   /* 打开即尝试自动播放（浏览器允许时直接响），首次点击/触摸兜底 */
   tryAuto();

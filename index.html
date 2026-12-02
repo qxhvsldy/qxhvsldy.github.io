@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <script>
-/* 版本哨兵 v50：本行只存在于新版。若 URL 未带本版参数 → 跳转到带参数的新 URL，绕开一切旧缓存 */
+/* 版本哨兵 v51：本行只存在于新版。若 URL 未带本版参数 → 跳转到带参数的新 URL，绕开一切旧缓存 */
 (function(){
-  var V='50';
+  var V='51';
   var q=location.search||'';
   if(q.indexOf('sv='+V)<0){
     location.replace(location.pathname+(q?q+'&':'?')+'sv='+V);
